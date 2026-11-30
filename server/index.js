@@ -1,0 +1,40 @@
+import 'dotenv/config';
+import express from 'express';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import cors from 'cors';
+import { chat, council } from './src/ai.js';
+import { initializeApp, applicationDefault, getApps } from 'firebase-admin/app';
+import { getAuth } from 'firebase-admin/auth';
+if (!getApps().length) initializeApp({ credential: applicationDefault(), projectId: process.env.GOOGLE_CLOUD_PROJECT || 'gen-lang-client-0422625744' });
+const requireFirebaseUser = async (req,res,next) => { try { const token=(req.headers.authorization||'').replace(/^Bearer\s+/i,''); if(!token) return res.status(401).json({error:'Sign in is required.'}); req.firebaseUser=await getAuth().verifyIdToken(token); next(); } catch { return res.status(401).json({error:'Your session is invalid or expired. Please sign in again.'}); } };
+
+const app = express();
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+app.use(cors({ origin: process.env.CLIENT_ORIGIN?.split(',') || true }));
+app.use(express.json({ limit: '1mb' }));
+app.get('/api/health', (_req,res) => res.json({ ok:true, service:'hitler-ai-api', model:process.env.GEMINI_MODEL || 'gemini-2.5-flash' }));
+app.post('/api/chat', requireFirebaseUser, async (req,res) => {
+  try {
+    const { messages=[], agent='Head', mode='balanced', prompt='' } = req.body || {};
+    if (!prompt.trim()) return res.status(400).json({error:'A prompt is required.'});
+    const answer = await chat({messages,agent,mode,prompt});
+    res.json({answer,model:process.env.GEMINI_MODEL || 'gemini-2.5-flash'});
+  } catch(e) { console.error(e); res.status(e.status || 500).json({error:e.message || 'AI request failed.'}); }
+});
+app.post('/api/council', requireFirebaseUser, async (req,res) => {
+  try {
+    const { prompt='', mode='deep' } = req.body || {};
+    if (!prompt.trim()) return res.status(400).json({error:'A prompt is required.'});
+    res.json(await council(prompt,mode));
+  } catch(e) { console.error(e); res.status(e.status || 500).json({error:e.message || 'Council request failed.'}); }
+});
+app.use(express.static(path.resolve(__dirname, '../dist')));
+app.get('*', (_req, res) => res.sendFile(path.resolve(__dirname, '../dist/index.html')));
+if (process.env.NODE_ENV === 'production') {
+  const dist = new URL('../dist/', import.meta.url);
+  app.use(express.static(dist.pathname));
+  app.get('*', (_req,res) => res.sendFile(new URL('../dist/index.html', import.meta.url).pathname));
+}
+const port=Number(process.env.PORT || 8787);
+app.listen(port,()=>console.log(`Hitler AI API listening on ${port}`));

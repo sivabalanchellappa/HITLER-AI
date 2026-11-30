@@ -1,0 +1,14 @@
+{
+  "projects": {
+    "default": "gen-lang-client-0422625744"
+  },
+  "targets": {
+    "gen-lang-client-0422625744": {
+      "hosting": {
+        "gen-lang-client-0422625744-ef71f": [
+          "gen-lang-client-0422625744-ef71f"
+        ]
+      }
+    }
+  }
+}
